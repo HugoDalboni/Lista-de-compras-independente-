@@ -1,0 +1,53 @@
+name: Atualizar base de produtos
+
+# Roda toda segunda de manhã, quando o script muda e quando você clicar em
+# "Run workflow" na aba Actions. Baixa as exportações da Open Food Facts,
+# filtra os produtos do Brasil e grava a pasta base/.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "ferramentas/gerar_base.py"
+      - ".github/workflows/atualizar-base.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atualizar-base
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gerar a base
+        env:
+          # Endereço do seu serviço de nomes, para incluir as correções aprovadas.
+          # Defina em Settings > Secrets and variables > Actions > Variables.
+          SERVICO_URL: ${{ vars.SERVICO_URL }}
+        run: python ferramentas/gerar_base.py
+
+      - name: Salvar a base se mudou
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add base
+          if git diff --cached --quiet; then
+            echo "Base sem mudanças."
+          else
+            git commit -m "Atualiza a base de produtos"
+            git pull --rebase
+            git push
+          fi

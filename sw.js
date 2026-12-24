@@ -1,6 +1,6 @@
 /* Guarda o app no aparelho para abrir sem internet.
    Ao mudar algum arquivo do app, troque a versão abaixo (v2, v3...). */
-const CACHE = 'lista-compras-v1';
+const CACHE = 'lista-compras-v2';
 const ZX = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 const BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

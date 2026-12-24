@@ -1,0 +1,194 @@
+"""
+Gera a base de produtos da Lista de compras (pasta base/).
+
+O que faz:
+  1. Baixa as exportações diárias da Open Food Facts, Open Beauty Facts e
+     Open Products Facts (arquivos .csv.gz, separados por tab) e lê linha por
+     linha, sem descompactar tudo no disco.
+  2. Fica só com produtos vendidos no Brasil (país "en:brazil") ou com código
+     brasileiro (começa com 789 ou 790).
+  3. Monta um nome curto: nome do produto + marca + tamanho.
+  4. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
+     no seu serviço de nomes (/correcoes.json) e elas substituem o nome da base.
+  5. Grava base/00.json ... base/99.json (separado pelos 2 últimos dígitos do
+     código, para o app baixar só um pedaço pequeno) e base/info.json.
+
+Uso:
+  python ferramentas/gerar_base.py
+  python ferramentas/gerar_base.py --arquivo meu_teste.csv.gz   (testar com arquivo local)
+
+Licença dos dados: Open Database License (ODbL). A base gerada também é ODbL
+e precisa manter o crédito à Open Food Facts.
+"""
+
+import argparse
+import csv
+import gzip
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+from datetime import datetime, timezone
+
+FONTES = [
+    ("Open Food Facts", "https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"),
+    ("Open Beauty Facts", "https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz"),
+    ("Open Products Facts", "https://static.openproductsfacts.org/data/en.openproductsfacts.org.products.csv.gz"),
+]
+PASTA_BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "base")
+REPO = os.environ.get("GITHUB_REPOSITORY", "")
+USER_AGENT = "ListaDeCompras-base/1.0" + (f" (+https://github.com/{REPO})" if REPO else "")
+
+
+def gtin_valido(codigo: str) -> bool:
+    if not re.fullmatch(r"\d{8}|\d{13}|\d{14}", codigo):
+        return False
+    d = [int(c) for c in codigo]
+    verificador = d.pop()
+    soma = sum(x * (3 if i % 2 == 0 else 1) for i, x in enumerate(reversed(d)))
+    return (10 - soma % 10) % 10 == verificador
+
+
+def normalizar_codigo(bruto: str):
+    codigo = re.sub(r"\D", "", bruto or "")
+    if len(codigo) == 12:  # UPC-A vira EAN-13 com zero na frente
+        codigo = "0" + codigo
+    if len(codigo) == 14 and codigo.startswith("0"):
+        codigo = codigo[1:]
+    return codigo if gtin_valido(codigo) else None
+
+
+def simplificar(texto: str) -> str:
+    import unicodedata
+    texto = unicodedata.normalize("NFD", str(texto or "").lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+def limpar(texto) -> str:
+    texto = re.sub(r"[\x00-\x1f\x7f<>]", " ", str(texto or ""))
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+def montar_nome(nome, marcas, quantidade) -> str:
+    base = limpar(nome)
+    if len(base) < 2:
+        return ""
+    marca = limpar(str(marcas or "").split(",")[0])
+    if marca and simplificar(marca) not in simplificar(base):
+        base += " " + marca
+    qtd = limpar(quantidade)
+    if qtd and len(qtd) <= 20 and simplificar(qtd).replace(" ", "") not in simplificar(base).replace(" ", ""):
+        base += " " + qtd
+    return base[:80]
+
+
+def do_brasil(codigo: str, paises: str) -> bool:
+    if codigo.startswith(("789", "790")):
+        return True
+    return "en:brazil" in (paises or "").split(",")
+
+
+def abrir(origem: str):
+    if origem.startswith("https://"):
+        req = urllib.request.Request(origem, headers={"User-Agent": USER_AGENT})
+        bruto = urllib.request.urlopen(req, timeout=120)
+    else:
+        bruto = open(origem, "rb")
+    texto = io.TextIOWrapper(gzip.GzipFile(fileobj=bruto), encoding="utf-8", errors="replace", newline="")
+    return csv.DictReader(texto, delimiter="\t", quoting=csv.QUOTE_NONE)
+
+
+def ler_fonte(rotulo: str, origem: str, produtos: dict) -> int:
+    csv.field_size_limit(sys.maxsize)
+    novos = lidas = 0
+    inicio = time.time()
+    for linha in abrir(origem):
+        lidas += 1
+        if lidas % 500000 == 0:
+            print(f"  {rotulo}: {lidas:,} linhas lidas, {novos:,} produtos do Brasil", flush=True)
+        codigo = normalizar_codigo(linha.get("code"))
+        if not codigo or codigo in produtos:
+            continue
+        if not do_brasil(codigo, linha.get("countries_tags")):
+            continue
+        nome = montar_nome(linha.get("product_name"), linha.get("brands"), linha.get("quantity"))
+        if nome:
+            produtos[codigo] = nome
+            novos += 1
+    print(f"{rotulo}: {lidas:,} linhas, {novos:,} produtos novos em {time.time() - inicio:.0f}s", flush=True)
+    return novos
+
+
+def buscar_correcoes(servico: str) -> dict:
+    url = servico.rstrip("/") + "/correcoes.json"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        dados = json.loads(resp.read().decode("utf-8"))
+    correcoes = {}
+    for codigo, nome in (dados.get("correcoes") or {}).items():
+        codigo = normalizar_codigo(codigo)
+        nome = limpar(nome)[:80]
+        if codigo and len(nome) >= 2:
+            correcoes[codigo] = nome
+    return correcoes
+
+
+def gravar(produtos: dict, fontes_usadas: list, correcoes: int):
+    os.makedirs(PASTA_BASE, exist_ok=True)
+    partes = {f"{i:02d}": {} for i in range(100)}
+    for codigo in sorted(produtos):
+        partes[codigo[-2:]][codigo] = produtos[codigo]
+    for nome, conteudo in partes.items():
+        with open(os.path.join(PASTA_BASE, nome + ".json"), "w", encoding="utf-8") as f:
+            json.dump(conteudo, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    info = {
+        "gerado": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "total": len(produtos),
+        "correcoes": correcoes,
+        "fontes": fontes_usadas,
+        "licenca": "Open Database License (ODbL). Dados da Open Food Facts e projetos irmãos, mais correções de usuários.",
+    }
+    with open(os.path.join(PASTA_BASE, "info.json"), "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False, indent=1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arquivo", action="append", help="arquivo .csv.gz local no lugar dos downloads (pode repetir)")
+    args = ap.parse_args()
+
+    origens = [(os.path.basename(a), a) for a in args.arquivo] if args.arquivo else FONTES
+    produtos, usadas = {}, []
+    for rotulo, origem in origens:
+        try:
+            ler_fonte(rotulo, origem, produtos)
+            usadas.append(rotulo)
+        except Exception as erro:
+            print(f"Falhou {rotulo}: {erro}", flush=True)
+
+    if not usadas:
+        sys.exit("Nenhuma fonte foi lida. A base antiga fica como está.")
+    if not args.arquivo and "Open Food Facts" not in usadas:
+        sys.exit("A Open Food Facts não foi lida. A base antiga fica como está.")
+
+    n_correcoes = 0
+    servico = os.environ.get("SERVICO_URL", "").strip()
+    if servico:
+        try:
+            correcoes = buscar_correcoes(servico)
+            produtos.update(correcoes)
+            n_correcoes = len(correcoes)
+            print(f"Correções do serviço: {n_correcoes}", flush=True)
+        except Exception as erro:
+            print(f"Não consegui ler as correções do serviço: {erro}", flush=True)
+
+    gravar(produtos, usadas, n_correcoes)
+    print(f"Base gravada: {len(produtos):,} produtos em {PASTA_BASE}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
