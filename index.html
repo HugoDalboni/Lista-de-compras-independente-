@@ -194,6 +194,7 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
   <div class="acts"><button class="pri" id="mvin" type="button">Colar dados</button></div>
   <p id="mvmsg" role="status"></p>
  </details>
+ <p class="note">Versão do app: 2026-12-24.3</p>
  <p class="note">Nomes de produtos vindos da <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base aberta e colaborativa (licença ODbL), e de correções de quem usa a lista. Se um produto não aparecer, você pode cadastrá-lo lá e ajudar todo mundo.</p>
 </main>
 <div id="cam" hidden>
@@ -574,8 +575,8 @@ function montaNome(p){
  if(q&&q.length<=20&&!norm(base).replace(/\s/g,'').includes(norm(q).replace(/\s/g,'')))base+=' '+q;
  return base.slice(0,80);
 }
-async function getJ(url,signal){
- const r=await fetch(url,{signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(9000)]):signal});
+async function getJ(url,signal,init){
+ const r=await fetch(url,{...init,signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(9000)]):signal});
  if(r.status===404)return null;
  if(!r.ok){const e=new Error('http '+r.status);e.status=r.status;throw e}
  return r.json();
@@ -588,7 +589,7 @@ async function viaServico(code,signal){
 async function viaBase(code,signal){
  const k=code.length===12?'0'+code:code,p=k.slice(-2);
  if(!partes[p]){
-  try{const j=await getJ('base/'+p+'.json',signal);partes[p]=j&&typeof j==='object'?j:{}}
+  try{const j=await getJ('base/'+p+'.json',signal,{cache:'no-cache'});partes[p]=j&&typeof j==='object'?j:{}}
   catch(e){if(signal.aborted)throw e;return null}
  }
  const nome=typeof partes[p][k]==='string'?partes[p][k].replace(/\s+/g,' ').trim().slice(0,80):'';
