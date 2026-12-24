@@ -8,9 +8,11 @@ O que faz:
   2. Fica só com produtos vendidos no Brasil (país "en:brazil") ou com código
      brasileiro (começa com 789 ou 790).
   3. Monta um nome curto: nome do produto + marca + tamanho.
-  4. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
+  4. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
+     como os exportados pela versão do Claude). Eles substituem o nome da base.
+  5. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
      no seu serviço de nomes (/correcoes.json) e elas substituem o nome da base.
-  5. Grava base/00.json ... base/99.json (separado pelos 2 últimos dígitos do
+  6. Grava base/00.json ... base/99.json (separado pelos 2 últimos dígitos do
      código, para o app baixar só um pedaço pequeno) e base/info.json.
 
 Uso:
@@ -38,7 +40,9 @@ FONTES = [
     ("Open Beauty Facts", "https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz"),
     ("Open Products Facts", "https://static.openproductsfacts.org/data/en.openproductsfacts.org.products.csv.gz"),
 ]
-PASTA_BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "base")
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PASTA_BASE = os.path.join(RAIZ, "base")
+PASTA_CONTRIB = os.path.join(RAIZ, "contribuicoes")
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 USER_AGENT = "ListaDeCompras-base/1.0" + (f" (+https://github.com/{REPO})" if REPO else "")
 
@@ -137,7 +141,29 @@ def buscar_correcoes(servico: str) -> dict:
     return correcoes
 
 
-def gravar(produtos: dict, fontes_usadas: list, correcoes: int):
+def ler_contribuicoes() -> dict:
+    """Lê contribuicoes/*.json ({"codigo": "nome"}), em ordem alfabética de arquivo."""
+    juntas = {}
+    if not os.path.isdir(PASTA_CONTRIB):
+        return juntas
+    for nome_arquivo in sorted(os.listdir(PASTA_CONTRIB)):
+        if not nome_arquivo.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(PASTA_CONTRIB, nome_arquivo), encoding="utf-8") as f:
+                dados = json.load(f)
+        except Exception as erro:
+            print(f"Ignorei {nome_arquivo}: {erro}", flush=True)
+            continue
+        for codigo, nome in (dados.items() if isinstance(dados, dict) else []):
+            codigo = normalizar_codigo(str(codigo))
+            nome = limpar(nome)[:80] if isinstance(nome, str) else ""
+            if codigo and len(nome) >= 2:
+                juntas[codigo] = nome
+    return juntas
+
+
+def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0):
     os.makedirs(PASTA_BASE, exist_ok=True)
     partes = {f"{i:02d}": {} for i in range(100)}
     for codigo in sorted(produtos):
@@ -148,6 +174,7 @@ def gravar(produtos: dict, fontes_usadas: list, correcoes: int):
     info = {
         "gerado": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "total": len(produtos),
+        "contribuicoes": contribuicoes,
         "correcoes": correcoes,
         "fontes": fontes_usadas,
         "licenca": "Open Database License (ODbL). Dados da Open Food Facts e projetos irmãos, mais correções de usuários.",
@@ -175,6 +202,10 @@ def main():
     if not args.arquivo and "Open Food Facts" not in usadas:
         sys.exit("A Open Food Facts não foi lida. A base antiga fica como está.")
 
+    contrib = ler_contribuicoes()
+    produtos.update(contrib)
+    print(f"Contribuições da pasta contribuicoes/: {len(contrib)}", flush=True)
+
     n_correcoes = 0
     servico = os.environ.get("SERVICO_URL", "").strip()
     if servico:
@@ -186,7 +217,7 @@ def main():
         except Exception as erro:
             print(f"Não consegui ler as correções do serviço: {erro}", flush=True)
 
-    gravar(produtos, usadas, n_correcoes)
+    gravar(produtos, usadas, n_correcoes, len(contrib))
     print(f"Base gravada: {len(produtos):,} produtos em {PASTA_BASE}", flush=True)
 
 

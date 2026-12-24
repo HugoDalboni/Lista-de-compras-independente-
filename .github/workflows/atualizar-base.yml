@@ -1,6 +1,7 @@
 name: Atualizar base de produtos
 
-# Roda toda segunda de manhã, quando o script muda e quando você clicar em
+# Roda toda segunda de manhã, quando o script ou a pasta contribuicoes/ mudam
+# e quando você clicar em
 # "Run workflow" na aba Actions. Baixa as exportações da Open Food Facts,
 # filtra os produtos do Brasil e grava a pasta base/.
 
@@ -13,6 +14,7 @@ on:
     paths:
       - "ferramentas/gerar_base.py"
       - ".github/workflows/atualizar-base.yml"
+      - "contribuicoes/**"
 
 permissions:
   contents: write

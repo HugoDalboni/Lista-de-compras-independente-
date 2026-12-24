@@ -12,6 +12,12 @@ Gerada pelo script `ferramentas/gerar_base.py`, que roda sozinho no GitHub Actio
 
 Para rodar na hora: aba **Actions** > "Atualizar base de produtos" > **Run workflow**.
 
+## Produtos confirmados (`contribuicoes/`)
+
+Arquivos JSON no formato `{"codigo": "nome"}`. Na geração da base, esses nomes substituem os da Open Food Facts. Quando a pasta muda, a base é gerada de novo na hora.
+
+Para juntar produtos exportados pela versão do Claude (botão **Copiar produtos**): salve o texto copiado num arquivo e rode `python ferramentas/juntar_contribuicao.py texto.txt`. Ele atualiza `contribuicoes/hugo.json`.
+
 ## Correções de nome
 
 Quem usa a lista pode corrigir um nome errado antes de adicionar o item, ou depois em **Editar**. Com o serviço de nomes ligado (`servico-nomes/`), a correção vai para ele. Quando duas pessoas diferentes mandam o mesmo nome, ele passa a valer para todo mundo e entra na base na próxima atualização semanal.
