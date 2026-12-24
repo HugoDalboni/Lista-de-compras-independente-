@@ -194,7 +194,7 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
   <div class="acts"><button class="pri" id="mvin" type="button">Colar dados</button></div>
   <p id="mvmsg" role="status"></p>
  </details>
- <p class="note">Versão do app: 2026-12-24.3</p>
+ <p class="note">Versão do app: 2026-12-24.4</p>
  <p class="note">Nomes de produtos vindos da <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base aberta e colaborativa (licença ODbL), e de correções de quem usa a lista. Se um produto não aparecer, você pode cadastrá-lo lá e ajudar todo mundo.</p>
 </main>
 <div id="cam" hidden>
@@ -588,11 +588,16 @@ async function viaServico(code,signal){
 }
 async function viaBase(code,signal){
  const k=code.length===12?'0'+code:code,p=k.slice(-2);
- if(!partes[p]){
-  try{const j=await getJ('base/'+p+'.json',signal,{cache:'no-cache'});partes[p]=j&&typeof j==='object'?j:{}}
-  catch(e){if(signal.aborted)throw e;return null}
- }
- const nome=typeof partes[p][k]==='string'?partes[p][k].replace(/\s+/g,' ').trim().slice(0,80):'';
+ const pega=async fresco=>{
+  try{const j=await getJ('base/'+p+'.json'+(fresco?'?t='+Date.now():''),signal,{cache:fresco?'reload':'no-cache'});partes[p]={dados:j&&typeof j==='object'?j:{},fresco}}
+  catch(e){if(signal.aborted)throw e;return false}
+  return true;
+ };
+ if(!partes[p]&&!(await pega(false)))return null;
+ // Não achou numa cópia que pode ser antiga: busca o arquivo de novo, sem nenhuma cópia guardada.
+ if(typeof partes[p].dados[k]!=='string'&&!partes[p].fresco)await pega(true);
+ const v=partes[p]?.dados?.[k];
+ const nome=typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,80):'';
  return nome?{nome,fonte:'base da lista (Open Food Facts)',link:`https://world.openfoodfacts.org/product/${k}`}:null;
 }
 async function viaOFF(code,signal){
