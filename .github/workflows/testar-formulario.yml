@@ -1,0 +1,22 @@
+name: Testar formulário
+
+# Mostra os entry.NÚMERO das perguntas e manda uma resposta de teste.
+# Roda quando ferramentas/testar_formulario.py muda, ou em "Run workflow".
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ferramentas/testar_formulario.py"
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python ferramentas/testar_formulario.py "https://docs.google.com/forms/d/e/1FAIpQLSenzGyZ1vqXz_jfgQy12dD_9FYm2YFZWYAiNRaWT7Ca7ZO0oA/viewform" --enviar-teste
