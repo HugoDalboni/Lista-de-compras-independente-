@@ -1,14 +1,10 @@
 name: Testar formulário
 
 # Mostra os entry.NÚMERO das perguntas e manda uma resposta de teste.
-# Roda quando ferramentas/testar_formulario.py muda, ou em "Run workflow".
+# Roda só quando você clicar em "Run workflow" na aba Actions.
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "ferramentas/testar_formulario.py"
 
 jobs:
   testar:
