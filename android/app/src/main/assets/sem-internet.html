@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lista de compras</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#222;text-align:center}
+main{max-width:22rem;padding:1.5rem}h1{color:#C62A1F;font-size:1.3rem}button{background:#C62A1F;color:#fff;border:0;border-radius:10px;padding:.8rem 1.4rem;font-size:1rem}</style></head>
+<body><main><h1>Lista de compras</h1>
+<p>Não consegui abrir a lista. Na primeira vez o app precisa de internet; depois ela abre mesmo sem sinal.</p>
+<p><button id="b" type="button">Tentar de novo</button></p></main>
+<script>document.getElementById('b').onclick=()=>{if(window.ListaNativo)ListaNativo.recarregar();else location.reload()}</script>
+</body></html>

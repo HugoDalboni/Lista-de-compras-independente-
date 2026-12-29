@@ -34,6 +34,19 @@ Configuração:
 2. Para o modo dono: crie no formulário a pergunta **Assinatura** (resposta curta), ponha o `entry.NÚMERO` dela em `FORM_ASSINATURA` e salve a senha como segredo `CHAVE_DONO` em Settings > Secrets and variables > Actions.
 3. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}` (`votos` vale só para trocar um nome que já existe). (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
 
+## App Android (APK)
+
+Link fixo da versão mais nova, para mandar a quem vai testar:
+https://github.com/HugoDalboni/Lista-de-compras-independente-/releases/latest/download/lista-de-compras.apk
+
+- O app (`android/`) é uma casca que abre este site. Mudanças na página e na base de nomes chegam sozinhas, sem APK novo; depois da primeira abertura funciona sem internet.
+- Câmera para ler código de barras e "Foto do código" funcionam dentro do app (o Android pede a permissão na primeira vez).
+- A lista e os preços ficam no próprio app e continuam guardados nas atualizações. Eles não passam do navegador para o app sozinhos: use "Copiar dados" e "Colar dados".
+- Modo dono no app: 5 toques seguidos na linha "Versão do app" no fim da página.
+- Versão nova do APK (só quando `android/` muda): aumente `android/versao.txt`, escreva `novidades/vX.Y.Z.md` (uma linha por novidade, começando com `-`) e envie para a main. O Actions "Publicar versão do app" assina com a chave oficial e publica em Releases; o app avisa quem usa.
+- Precisa do segredo `LISTA_SENHA` (16 caracteres ou mais). A chave oficial fica trancada no ramo `chave-oficial`. Não apague esse ramo nem troque a senha.
+- APK de teste (chave pública de teste) sai em Actions > "Gerar APK de teste"; ele não instala por cima do publicado.
+
 ## Serviço de nomes em Python (opcional, não usado)
 
 A pasta `servico-nomes/` tem um serviço Flask que faz o mesmo papel do formulário, com votação por IP. Não está em uso: o formulário substitui o serviço sem precisar de servidor. Fica aqui caso um dia valha a pena.

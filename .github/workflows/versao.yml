@@ -1,0 +1,84 @@
+# Publica uma versão nova do APK da Lista de compras: assinado com a chave oficial, em Releases.
+# Link fixo do mais novo: https://github.com/HugoDalboni/Lista-de-compras-independente-/releases/latest/download/lista-de-compras.apk
+# Automático: a cada envio para a main que mexe no Android, se a versão de android/versao.txt ainda não foi publicada,
+# publica sozinho (precisa de novidades/vX.Y.Z.md). Se a versão já existe, não faz nada.
+# Também dá para rodar à mão em Actions > "Publicar versão do app" > Run workflow.
+# A página (index.html) e a base de nomes NÃO precisam de APK novo: o app abre o site e pega as mudanças sozinho.
+# Precisa do segredo LISTA_SENHA (Settings > Secrets and variables > Actions), com 16 caracteres ou mais.
+# Na primeira vez, a chave oficial é criada aqui e guardada no ramo "chave-oficial" (arquivo chave-oficial.p12.enc),
+# trancada com essa senha. Não apague esse ramo nem troque a senha: versões novas deixariam de instalar por cima.
+name: Publicar versão do app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'novidades/**', '.github/workflows/versao.yml']
+permissions: { contents: write }
+concurrency: { group: publicar-versao, cancel-in-progress: false }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      LISTA_SENHA: ${{ secrets.LISTA_SENHA }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confere se a versão é nova
+        id: nova
+        run: |
+          V=$(tr -d '[:space:]' < android/versao.txt)
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::android/versao.txt precisa ter algo como 1.0.0"; exit 1; fi
+          echo "TAG=v$V" >> "$GITHUB_ENV"
+          if gh release view "v$V" > /dev/null 2>&1; then
+            if [ "$GITHUB_EVENT_NAME" = push ]; then echo "A versão v$V já está publicada; nada a fazer."; echo "nova=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "::error::A versão v$V já foi publicada. Aumente android/versao.txt."; exit 1
+          fi
+          if [ -z "$LISTA_SENHA" ]; then
+            echo "::warning::Falta o segredo LISTA_SENHA (Settings > Secrets and variables > Actions). Nada foi publicado."
+            echo "Falta o segredo LISTA_SENHA; nada publicado." >> "$GITHUB_STEP_SUMMARY"
+            echo "nova=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ ${#LISTA_SENHA} -lt 16 ]; then echo "::error::A senha do segredo LISTA_SENHA precisa ter 16 caracteres ou mais."; exit 1; fi
+          if [ ! -f "novidades/v$V.md" ]; then echo "::error::Escreva novidades/v$V.md com o que mudou."; exit 1; fi
+          echo "nova=true" >> "$GITHUB_OUTPUT"
+      - name: Prepara a chave oficial
+        if: steps.nova.outputs.nova == 'true'
+        run: |
+          K="$RUNNER_TEMP/lista.p12"; E="$RUNNER_TEMP/chave"
+          if git fetch -q origin chave-oficial 2> /dev/null; then
+            git show FETCH_HEAD:chave-oficial.p12.enc > "$E.enc"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 1000000 -in "$E.enc" -out "$K" -pass env:LISTA_SENHA
+          else
+            keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass:env LISTA_SENHA -keypass:env LISTA_SENHA \
+              -alias listadecompras -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Lista de compras"
+            mkdir -p "$E" && openssl enc -aes-256-cbc -pbkdf2 -iter 1000000 -salt -in "$K" -out "$E/chave-oficial.p12.enc" -pass env:LISTA_SENHA
+            printf '%s\n' '# Chave oficial da Lista de compras' 'Trancada com o segredo LISTA_SENHA. Não apague este ramo: sem ele, versões novas não instalam por cima.' > "$E/LEIAME.md"
+            cd "$E" && git init -q -b chave-oficial && git add . \
+              && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Chave oficial de assinatura, trancada com a senha dos segredos" \
+              && git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" chave-oficial
+          fi
+          echo "LISTA_CHAVE=$K" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        if: steps.nova.outputs.nova == 'true'
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.nova.outputs.nova == 'true'
+        with: { gradle-version: '8.13' }
+      - name: Monta o APK assinado
+        if: steps.nova.outputs.nova == 'true'
+        run: gradle assembleRelease --no-daemon
+        working-directory: android
+      - name: Confere a assinatura
+        if: steps.nova.outputs.nova == 'true'
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk lista-de-compras.apk
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/apksigner" verify --print-certs lista-de-compras.apk | grep -q "CN=Lista de compras"
+      - name: Publica a versão
+        if: steps.nova.outputs.nova == 'true'
+        run: |
+          gh release create "$TAG" lista-de-compras.apk --target "$(git rev-parse HEAD)" --title "Lista de compras ${TAG#v}" --notes-file "novidades/$TAG.md" --latest
+          echo "APK: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/lista-de-compras.apk" >> "$GITHUB_STEP_SUMMARY"
+      - name: Apaga a chave aberta
+        if: always() && steps.nova.outputs.nova == 'true'
+        run: rm -f "$RUNNER_TEMP/lista.p12"

@@ -109,11 +109,12 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
 #mvmsg:empty{display:none}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;font-size:15px;max-width:calc(100% - 32px);z-index:12}
 #toast button{min-height:38px;background:transparent;color:var(--bg);text-decoration:underline}
-#dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:10}
-#dlg>div{background:var(--bg);border-radius:14px;padding:18px;max-width:360px;width:100%}
-#dlg p{margin:0 0 14px}
-#dlg .acts{display:flex;gap:8px}
-#dlg .acts button{flex:1}
+#dlg,#novo{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:10}
+#dlg>div,#novo>div{background:var(--bg);border-radius:14px;padding:18px;max-width:360px;width:100%}
+#dlg p,#novo p{margin:0 0 14px}
+#dlg .acts,#novo .acts{display:flex;gap:8px}
+#dlg .acts button,#novo .acts button{flex:1}
+#novo ul{margin:0 0 10px;padding-left:20px}
 .danger{background:var(--red);color:#fff}
 #cam{position:fixed;inset:0;z-index:11;background:#000;display:flex;flex-direction:column}
 #cam .vw{position:relative;flex:1;overflow:hidden}
@@ -203,13 +204,15 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
   <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="sec" id="dgera" type="button">Gerar senha nova</button><button class="sec" id="dcopia" type="button">Copiar senha</button></div>
   <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="pri" id="dsalva" type="button">Salvar neste celular</button><button class="sec" id="dapaga" type="button">Tirar deste celular</button></div>
  </details>
- <p class="note">Versão do app: 2026-12-29.4</p>
+ <p class="note" id="versao">Versão do app: 2026-12-29.5<span id="vapk"></span></p>
+ <p class="note" id="apkbox" hidden><button class="sec" id="apkbusca" type="button">Procurar versão nova do app</button> <span id="apkmsg" role="status"></span></p>
  <p class="note">Nomes de produtos vindos da <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base aberta e colaborativa (licença ODbL), e de correções de quem usa a lista. Se um produto não aparecer, você pode cadastrá-lo lá e ajudar todo mundo.</p>
 </main>
 <div id="cam" hidden>
  <div class="vw"><video id="vid" playsinline muted></video><div class="aim"></div></div>
  <div class="bar"><p id="cmsg">Abrindo a câmera…</p><button id="cclose" type="button">Cancelar</button></div>
 </div>
+<div id="novo" hidden role="dialog" aria-labelledby="novot"><div><p id="novot"><b>Versão nova do app</b></p><ul id="novol"></ul><p class="note" id="novom" role="status"></p><div class="acts"><button class="sec" id="novodep" type="button">Depois</button><button class="pri" id="novoat" type="button">Atualizar</button></div></div></div>
 <div id="toast" hidden><span id="tmsg"></span><button id="undo" type="button">Desfazer</button></div>
 <div id="dlg" hidden><div><p>Apagar todos os itens da lista?</p><div class="acts"><button class="sec" id="no" type="button">Cancelar</button><button class="danger" id="yes" type="button">Apagar tudo</button></div></div></div>
 <script>
@@ -240,6 +243,12 @@ const FONTES=[
 const KEY='lista-compras-v1',MKEY='lista-compras-produtos-v1',FKEY='lista-compras-balanca-v1';
 const ZX='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 const $=id=>document.getElementById(id);
+/* No app Android (window.ListaNativo) a cópia passa pelo Android; no navegador, pela área de transferência. */
+const NATIVO=window.ListaNativo||null;
+function copiar(t){
+ if(NATIVO?.copiar)return Promise.resolve(NATIVO.copiar(String(t))).then(ok=>{if(!ok)throw new Error('copiar')});
+ return navigator.clipboard?.writeText?navigator.clipboard.writeText(t):null;
+}
 const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const num=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -516,7 +525,7 @@ function line(i){
 $('copy').addEventListener('click',()=>{
  const tot=items.reduce((s,i)=>s+sub(i),0);
  const txt=items.map(line).join('\n')+'\nTotal: '+brl.format(tot);
- navigator.clipboard?.writeText(txt).then(()=>toast('Lista copiada'),()=>toast('Não deu para copiar aqui')) ?? toast('Não deu para copiar aqui');
+ copiar(txt)?.then(()=>toast('Lista copiada'),()=>toast('Não deu para copiar aqui')) ?? toast('Não deu para copiar aqui');
 });
 
 /* ---- passar para outro navegador ---- */
@@ -525,7 +534,8 @@ $('mvcopy').addEventListener('click',()=>{
  const txt='LISTA-COMPRAS-1 '+JSON.stringify({items,mem});
  $('mvtxt').value=txt;
  const manual=()=>{mvMsg('Não deu para copiar sozinho. Os dados estão no campo acima: toque nele, selecione tudo e copie.',1);$('mvtxt').focus();$('mvtxt').select()};
- if(navigator.clipboard?.writeText)navigator.clipboard.writeText(txt).then(()=>mvMsg('Dados copiados: '+items.length+' itens e '+Object.keys(mem).length+' produtos com último preço. Agora cole no outro navegador.'),manual);
+ const pc=copiar(txt);
+ if(pc)pc.then(()=>mvMsg('Dados copiados: '+items.length+' itens e '+Object.keys(mem).length+' produtos com último preço. Agora cole no outro navegador.'),manual);
  else manual();
 });
 $('mvin').addEventListener('click',()=>{
@@ -813,6 +823,8 @@ function donoMsg(){
  $('donost').textContent=tem?(FORM_ASSINATURA?'Senha de dono salva neste celular. Seus envios vão assinados.':'Senha salva neste celular. Falta ligar a pergunta Assinatura do formulário.'):'Nenhuma senha de dono neste celular.';
 }
 function donoVer(){if(location.hash==='#dono'||chaveDono()){$('dono').hidden=false;donoMsg()}}
+/* Jeito escondido de abrir o modo dono (serve no app Android, que não tem barra de endereço): 5 toques seguidos na linha da versão. */
+{let n=0,t=0;$('versao').addEventListener('click',()=>{const a=Date.now();n=a-t<1500?n+1:1;t=a;if(n>=5){n=0;$('dono').hidden=false;$('dono').open=true;donoMsg();$('dono').scrollIntoView({behavior:'smooth'})}})}
 addEventListener('hashchange',donoVer);
 $('dgera').addEventListener('click',()=>{
  const a=new Uint8Array(24);crypto.getRandomValues(a);
@@ -822,7 +834,7 @@ $('dgera').addEventListener('click',()=>{
 $('dcopia').addEventListener('click',()=>{
  const v=$('dtxt').value.trim()||chaveDono();
  if(!v){$('donost').textContent='Não há senha para copiar.';return}
- navigator.clipboard?.writeText(v).then(()=>toast('Senha copiada'),()=>toast('Não deu para copiar. Selecione e copie.')) ?? toast('Não deu para copiar. Selecione e copie.');
+ copiar(v)?.then(()=>toast('Senha copiada'),()=>toast('Não deu para copiar. Selecione e copie.')) ?? toast('Não deu para copiar. Selecione e copie.');
 });
 $('dsalva').addEventListener('click',()=>{
  const v=$('dtxt').value.trim();
@@ -840,6 +852,47 @@ function start(d){
  syncTipo();render();donoVer();
 }
 start({});
+/* ---- app Android: aviso de versão nova do APK (só aparece dentro do app) ---- */
+const REPO_API='https://api.github.com/repos/HugoDalboni/Lista-de-compras-independente-/releases/latest';
+const APK_ORIGEM='https://github.com/HugoDalboni/Lista-de-compras-independente-/releases/download/';
+const AKEY='lista-compras-apk-visto-v1';
+const numV=v=>(String(v||'').replace(/^v/,'').match(/^(\d+)\.(\d+)\.(\d+)$/)||[]).slice(1).map(Number);
+function maisNova(a,b){const x=numV(a),y=numV(b);if(x.length<3||y.length<3)return false;for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]}return false}
+let apkNovo=null;
+async function procurarApk(manual){
+ if(!NATIVO?.podeAtualizar)return;
+ if(!manual){try{const l=+localStorage.getItem(AKEY)||0;if(Date.now()-l<12*36e5)return}catch(e){}}
+ if(manual)$('apkmsg').textContent='Procurando…';
+ try{
+  const r=await fetch(REPO_API,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+  if(!r.ok)throw new Error(r.status);
+  const j=await r.json();
+  try{localStorage.setItem(AKEY,String(Date.now()))}catch(e){}
+  const a=(j.assets||[]).find(x=>/\.apk$/.test(x.name||''));
+  const url=a?.browser_download_url||'';
+  if(!maisNova(j.tag_name,NATIVO.versao())||!url.startsWith(APK_ORIGEM)){if(manual)$('apkmsg').textContent='Você já tem a versão mais nova.';return}
+  apkNovo=url;
+  const linhas=String(j.body||'').split('\n').map(x=>x.trim()).filter(x=>x.startsWith('-')).map(x=>x.replace(/^-\s*/,'')).slice(0,6);
+  $('novol').replaceChildren(...linhas.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));
+  $('novot').firstChild.textContent='Versão nova do app ('+String(j.tag_name).replace(/^v/,'')+')';
+  $('novom').textContent='Sua lista e seus preços continuam guardados.';
+  $('novoat').disabled=false;$('novo').hidden=false;
+  if(manual)$('apkmsg').textContent='';
+ }catch(e){if(manual)$('apkmsg').textContent='Não consegui procurar agora. Confira a internet.'}
+}
+window.ListaAtualizacao={
+ progresso:p=>{$('novom').textContent='Baixando… '+p+'%'},
+ fim:ok=>{$('novom').textContent=ok?'Toque em Instalar na tela do Android. Se ele pedir, permita instalar apps desta origem.':'Não deu para baixar. Tente de novo.';$('novoat').disabled=false}
+};
+if(NATIVO?.podeAtualizar){
+ $('vapk').textContent=' · app '+NATIVO.versao();
+ $('apkbox').hidden=false;
+ $('apkbusca').addEventListener('click',()=>procurarApk(true));
+ $('novodep').addEventListener('click',()=>{$('novo').hidden=true});
+ $('novoat').addEventListener('click',()=>{if(!apkNovo)return;$('novoat').disabled=true;$('novom').textContent='Baixando…';NATIVO.atualizar(apkNovo)});
+ setTimeout(()=>procurarApk(false),3000);
+}
+
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+// A versão do app Android vem de android/versao.txt (ex.: 1.0.0). A página tem a versão dela no rodapé.
+def versao = (file('../versao.txt').text.trim() =~ /^(\d+)\.(\d+)\.(\d+)$/)[0]
+// Chave oficial: só existe na publicação de versões, vinda dos segredos do GitHub (ver .github/workflows/versao.yml).
+def chaveOficial = System.getenv('LISTA_CHAVE')
+
+android {
+    namespace 'br.listadecompras.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'br.listadecompras.app'
+        minSdk 24
+        targetSdk 36
+        versionCode versao[1].toInteger() * 10000 + versao[2].toInteger() * 100 + versao[3].toInteger()
+        versionName "${versao[1]}.${versao[2]}.${versao[3]}"
+    }
+
+    signingConfigs {
+        // Chave PÚBLICA de teste: serve só para instalar versões de teste (Actions > Artifacts).
+        teste { storeFile file('../teste.keystore'); storePassword 'android'; keyAlias 'teste'; keyPassword 'android' }
+        // Chave oficial das versões publicadas: todo APK publicado precisa dela para atualizar por cima.
+        if (chaveOficial) {
+            oficial { storeFile file(chaveOficial); storeType 'pkcs12'; storePassword System.getenv('LISTA_SENHA'); keyAlias 'listadecompras'; keyPassword System.getenv('LISTA_SENHA') }
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.teste }
+        release { minifyEnabled false; if (chaveOficial) signingConfig signingConfigs.oficial }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}
