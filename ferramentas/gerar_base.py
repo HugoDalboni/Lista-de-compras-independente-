@@ -8,11 +8,15 @@ O que faz:
   2. Fica só com produtos vendidos no Brasil (país "en:brazil") ou com código
      brasileiro (começa com 789 ou 790).
   3. Monta um nome curto: nome do produto + marca + tamanho.
-  4. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
+  4. Se a variável FORMULARIO_CSV estiver definida, lê as respostas do
+     Formulário Google (planilha publicada como CSV). Um nome só entra quando
+     VOTOS_FORMULARIO envios (padrão 2) mandam o mesmo nome para o mesmo código.
+     Nomes com link, e-mail ou marcação são ignorados.
+  5. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
      como os exportados pela versão do Claude). Eles substituem o nome da base.
-  5. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
+  6. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
      no seu serviço de nomes (/correcoes.json) e elas substituem o nome da base.
-  6. Grava base/00.json ... base/99.json (separado pelos 2 últimos dígitos do
+  7. Grava base/00.json ... base/99.json (separado pelos 2 últimos dígitos do
      código, para o app baixar só um pedaço pequeno) e base/info.json.
 
 Uso:
@@ -163,7 +167,48 @@ def ler_contribuicoes() -> dict:
     return juntas
 
 
-def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0):
+def nome_aceitavel(nome: str) -> bool:
+    if not (2 <= len(nome) <= 80):
+        return False
+    if re.search(r"https?:|www\.|\.com|@|[<>{}\[\]]", nome, re.I):
+        return False
+    return bool(re.search(r"[A-Za-zÀ-ÿ]{2}", nome))
+
+
+def ler_formulario(url: str, votos_minimos: int) -> dict:
+    """Respostas do formulário: devolve {codigo: nome} só com nomes que bateram votos_minimos."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        texto = resp.read().decode("utf-8-sig", errors="replace")
+    linhas = list(csv.reader(io.StringIO(texto)))
+    if not linhas:
+        return {}
+    cab = [simplificar(c) for c in linhas[0]]
+    col_cod = next((i for i, c in enumerate(cab) if "codigo" in c), None)
+    col_nome = next((i for i, c in enumerate(cab) if c.startswith("nome") or c == "nome do produto"), None)
+    if col_cod is None or col_nome is None:
+        raise ValueError(f"colunas Código e Nome não encontradas no cabeçalho: {linhas[0]}")
+    votos, exibir = {}, {}
+    for linha in linhas[1:]:
+        if len(linha) <= max(col_cod, col_nome):
+            continue
+        codigo = normalizar_codigo(linha[col_cod])
+        nome = limpar(linha[col_nome])[:80]
+        if not codigo or (len(codigo) == 13 and codigo.startswith("2")) or not nome_aceitavel(nome):
+            continue
+        chave = (codigo, simplificar(nome))
+        votos[chave] = votos.get(chave, 0) + 1
+        exibir.setdefault(chave, nome)  # a grafia do primeiro envio
+    aprovados, melhor = {}, {}
+    for (codigo, chave_nome), n in votos.items():
+        if n >= votos_minimos and n > melhor.get(codigo, 0):
+            melhor[codigo] = n
+            aprovados[codigo] = exibir[(codigo, chave_nome)]
+    print(f"Formulário: {len(linhas) - 1} respostas, {len(aprovados)} nomes aprovados", flush=True)
+    return aprovados
+
+
+def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0, formulario: int = 0):
     os.makedirs(PASTA_BASE, exist_ok=True)
     partes = {f"{i:02d}": {} for i in range(100)}
     for codigo in sorted(produtos):
@@ -174,6 +219,7 @@ def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: i
     info = {
         "gerado": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "total": len(produtos),
+        "formulario": formulario,
         "contribuicoes": contribuicoes,
         "correcoes": correcoes,
         "fontes": fontes_usadas,
@@ -202,6 +248,17 @@ def main():
     if not args.arquivo and "Open Food Facts" not in usadas:
         sys.exit("A Open Food Facts não foi lida. A base antiga fica como está.")
 
+    n_form = 0
+    form_csv = os.environ.get("FORMULARIO_CSV", "").strip()
+    if form_csv:
+        try:
+            votos = max(1, int(os.environ.get("VOTOS_FORMULARIO", "2") or 2))
+            aprovados = ler_formulario(form_csv, votos)
+            produtos.update(aprovados)
+            n_form = len(aprovados)
+        except Exception as erro:
+            print(f"Não consegui ler o formulário: {erro}", flush=True)
+
     contrib = ler_contribuicoes()
     produtos.update(contrib)
     print(f"Contribuições da pasta contribuicoes/: {len(contrib)}", flush=True)
@@ -217,7 +274,7 @@ def main():
         except Exception as erro:
             print(f"Não consegui ler as correções do serviço: {erro}", flush=True)
 
-    gravar(produtos, usadas, n_correcoes, len(contrib))
+    gravar(produtos, usadas, n_correcoes, len(contrib), n_form)
     print(f"Base gravada: {len(produtos):,} produtos em {PASTA_BASE}", flush=True)
 
 

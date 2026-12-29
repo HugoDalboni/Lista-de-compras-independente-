@@ -4,11 +4,11 @@ Lista de compras para o celular, com total automático, leitor de código de bar
 
 - Funciona no navegador e pode ser instalada como app (PWA).
 - A lista e os preços ficam salvos só no aparelho de quem usa.
-- O nome do produto vem, nesta ordem: da memória do aparelho, do serviço de nomes (se configurado), da base própria em `base/` e, por último, da [Open Food Facts](https://world.openfoodfacts.org) direto.
+- O nome do produto vem, nesta ordem: da memória do aparelho, da base própria em `base/` e, por último, da [Open Food Facts](https://world.openfoodfacts.org) direto.
 
 ## Base de produtos (`base/`)
 
-Gerada pelo script `ferramentas/gerar_base.py`, que roda sozinho no GitHub Actions toda segunda-feira (e quando o script muda). Ele baixa as exportações públicas da Open Food Facts, Open Beauty Facts e Open Products Facts e guarda só os produtos vendidos no Brasil ou com código brasileiro (789/790).
+Gerada pelo script `ferramentas/gerar_base.py`, que roda sozinho no GitHub Actions todo dia (e quando o script ou `contribuicoes/` mudam). Ele baixa as exportações públicas da Open Food Facts, Open Beauty Facts e Open Products Facts e guarda só os produtos vendidos no Brasil ou com código brasileiro (789/790).
 
 Para rodar na hora: aba **Actions** > "Atualizar base de produtos" > **Run workflow**.
 
@@ -18,14 +18,19 @@ Arquivos JSON no formato `{"codigo": "nome"}`. Na geração da base, esses nomes
 
 Para juntar produtos exportados pela versão do Claude (botão **Copiar produtos**): salve o texto copiado num arquivo e rode `python ferramentas/juntar_contribuicao.py texto.txt`. Ele atualiza `contribuicoes/hugo.json`.
 
-## Correções de nome
+## Correções de nome (Formulário Google)
 
-Quem usa a lista pode corrigir um nome errado antes de adicionar o item, ou depois em **Editar**. Com o serviço de nomes ligado (`servico-nomes/`), a correção vai para ele. Quando duas pessoas diferentes mandam o mesmo nome, ele passa a valer para todo mundo e entra na base na próxima atualização semanal.
+Quem usa a lista pode corrigir um nome errado antes de adicionar o item, ou depois em **Editar**, e pode digitar o nome de um produto que não estava na base. O app manda só o código de barras e o nome para um Formulário Google (sem preço e sem dado de quem mandou). As respostas caem numa planilha publicada como CSV.
 
-Para ligar:
-1. Publique `servico-nomes/` (ex.: PythonAnywhere) com `PERMITIR_CONTRIBUICOES=1`.
-2. Coloque o endereço do serviço em `API`, no começo do script do `index.html`.
-3. Em Settings > Secrets and variables > Actions > Variables, crie `SERVICO_URL` com o mesmo endereço.
+Todo dia o GitHub Actions lê essa planilha. Um nome entra na base quando 2 envios mandam o mesmo nome para o mesmo código. Nomes com link, e-mail ou marcação são ignorados. Os nomes de `contribuicoes/` têm prioridade sobre os do formulário.
+
+Configuração:
+1. No `index.html`, preencha `FORM_URL` (termina em `/formResponse`), `FORM_CODIGO` e `FORM_NOME` (`entry.NÚMERO` de cada pergunta).
+2. Em Settings > Secrets and variables > Actions > Variables, crie `FORMULARIO_CSV` com o link CSV da planilha publicada. Opcional: `VOTOS_FORMULARIO` (padrão 2).
+
+## Serviço de nomes em Python (opcional, não usado)
+
+A pasta `servico-nomes/` tem um serviço Flask que faz o mesmo papel do formulário, com votação por IP. Não está em uso: o formulário substitui o serviço sem precisar de servidor. Fica aqui caso um dia valha a pena.
 
 ## Licença dos dados
 

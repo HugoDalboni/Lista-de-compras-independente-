@@ -1,14 +1,14 @@
 name: Atualizar base de produtos
 
-# Roda toda segunda de manhã, quando o script ou a pasta contribuicoes/ mudam
-# e quando você clicar em
+# Roda todo dia de manhã (para pegar as respostas do Formulário Google), quando
+# o script ou a pasta contribuicoes/ mudam e quando você clicar em
 # "Run workflow" na aba Actions. Baixa as exportações da Open Food Facts,
 # filtra os produtos do Brasil e grava a pasta base/.
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 9 * * 1"
+    - cron: "0 9 * * *"
   push:
     branches: [main]
     paths:
@@ -39,6 +39,8 @@ jobs:
           # Endereço do seu serviço de nomes, para incluir as correções aprovadas.
           # Defina em Settings > Secrets and variables > Actions > Variables.
           SERVICO_URL: ${{ vars.SERVICO_URL }}
+          # Planilha de respostas do Formulário Google publicada como CSV.
+          FORMULARIO_CSV: ${{ vars.FORMULARIO_CSV }}
         run: python ferramentas/gerar_base.py
 
       - name: Salvar a base se mudou
