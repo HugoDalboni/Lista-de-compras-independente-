@@ -22,11 +22,15 @@ Para juntar produtos exportados pela versão do Claude (botão **Copiar produtos
 
 Quem usa a lista pode corrigir um nome errado antes de adicionar o item, ou depois em **Editar**, e pode digitar o nome de um produto que não estava na base. O app manda só o código de barras e o nome para um Formulário Google (sem preço e sem dado de quem mandou). As respostas caem numa planilha publicada como CSV.
 
-Todo dia o GitHub Actions lê essa planilha. Um nome entra na base quando 2 envios mandam o mesmo nome para o mesmo código. Nomes com link, e-mail ou marcação são ignorados. Os nomes de `contribuicoes/` têm prioridade sobre os do formulário.
+Todo dia o GitHub Actions lê essa planilha e aplica estas regras:
+- **Produto sem nome na base:** entra o primeiro nome enviado.
+- **Produto que já tem nome:** só troca quando 2 envios mandam o mesmo nome. A comparação ignora maiúsculas, acentos e espaços extras, e a base usa a grafia mais caprichada.
+- **Nomes de `contribuicoes/`** valem mais que todos.
+- Nomes com link, e-mail ou marcação, e códigos inválidos (como o "TESTE"), são ignorados.
 
 Configuração:
 1. No `index.html`, preencha `FORM_URL` (termina em `/formResponse`), `FORM_CODIGO` e `FORM_NOME` (`entry.NÚMERO` de cada pergunta).
-2. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}`. (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
+2. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}` (`votos` vale só para trocar um nome que já existe). (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
 
 ## Serviço de nomes em Python (opcional, não usado)
 

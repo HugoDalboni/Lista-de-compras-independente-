@@ -9,8 +9,9 @@ O que faz:
      brasileiro (começa com 789 ou 790).
   3. Monta um nome curto: nome do produto + marca + tamanho.
   4. Se houver ferramentas/formulario.json (ou a variável FORMULARIO_CSV), lê as
-     respostas do Formulário Google (planilha publicada como CSV). Um nome só entra quando
-     VOTOS_FORMULARIO envios (padrão 2) mandam o mesmo nome para o mesmo código.
+     respostas do Formulário Google (planilha publicada como CSV). Código sem nome na
+     base recebe o primeiro envio. Código que já tem nome só troca quando "votos"
+     envios (padrão 2) mandam o mesmo nome, sem contar maiúsculas, acentos e espaços.
      Nomes com link, e-mail ou marcação são ignorados.
   5. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
      como os exportados pela versão do Claude). Eles substituem o nome da base.
@@ -175,8 +176,15 @@ def nome_aceitavel(nome: str) -> bool:
     return bool(re.search(r"[A-Za-zÀ-ÿ]{2}", nome))
 
 
-def ler_formulario(url: str, votos_minimos: int) -> dict:
-    """Respostas do formulário: devolve {codigo: nome} só com nomes que bateram votos_minimos."""
+def melhor_grafia(variantes: list) -> str:
+    """Entre grafias do mesmo nome, prefere a que não está toda em minúsculas nem toda em maiúsculas."""
+    def nota(t):
+        return (t != t.lower()) + (t != t.upper())
+    return max(variantes, key=nota)  # max devolve a primeira em caso de empate
+
+
+def ler_formulario(url: str) -> dict:
+    """Respostas do formulário: {codigo: [(chave_normalizada, [grafias...]), ...]} na ordem do primeiro envio."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as resp:
         texto = resp.read().decode("utf-8-sig", errors="replace")
@@ -188,24 +196,40 @@ def ler_formulario(url: str, votos_minimos: int) -> dict:
     col_nome = next((i for i, c in enumerate(cab) if c.startswith("nome") or c == "nome do produto"), None)
     if col_cod is None or col_nome is None:
         raise ValueError(f"colunas Código e Nome não encontradas no cabeçalho: {linhas[0]}")
-    votos, exibir = {}, {}
+    envios = {}
+    validos = 0
     for linha in linhas[1:]:
         if len(linha) <= max(col_cod, col_nome):
             continue
-        codigo = normalizar_codigo(linha[col_cod])
+        codigo = normalizar_codigo(linha[col_cod])  # "TESTE" e códigos inválidos viram None
         nome = limpar(linha[col_nome])[:80]
         if not codigo or (len(codigo) == 13 and codigo.startswith("2")) or not nome_aceitavel(nome):
             continue
-        chave = (codigo, simplificar(nome))
-        votos[chave] = votos.get(chave, 0) + 1
-        exibir.setdefault(chave, nome)  # a grafia do primeiro envio
-    aprovados, melhor = {}, {}
-    for (codigo, chave_nome), n in votos.items():
-        if n >= votos_minimos and n > melhor.get(codigo, 0):
-            melhor[codigo] = n
-            aprovados[codigo] = exibir[(codigo, chave_nome)]
-    print(f"Formulário: {len(linhas) - 1} respostas, {len(aprovados)} nomes aprovados", flush=True)
-    return aprovados
+        validos += 1
+        grupos = envios.setdefault(codigo, {})
+        grupos.setdefault(simplificar(nome), []).append(nome)
+    print(f"Formulário: {len(linhas) - 1} respostas, {validos} válidas, {len(envios)} códigos", flush=True)
+    return envios
+
+
+def aplicar_formulario(produtos: dict, envios: dict, votos_minimos: int) -> tuple:
+    """Regra combinada com o Hugo em 29/12:
+    - código sem nome na base: entra o primeiro envio válido (ou o mais votado, se algum tiver votos);
+    - código que já tem nome: só troca quando votos_minimos envios mandam o mesmo nome
+      (comparando sem maiúsculas, acentos e espaços extras).
+    Devolve (novos, trocados)."""
+    novos = trocados = 0
+    for codigo, grupos in envios.items():
+        mais_votado = max(grupos.items(), key=lambda kv: len(kv[1]))  # empate: o primeiro enviado
+        chave, grafias = mais_votado
+        atual = produtos.get(codigo)
+        if not atual:
+            produtos[codigo] = melhor_grafia(grafias)
+            novos += 1
+        elif len(grafias) >= votos_minimos and simplificar(atual) != chave:
+            produtos[codigo] = melhor_grafia(grafias)
+            trocados += 1
+    return novos, trocados
 
 
 def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0, formulario: int = 0):
@@ -266,9 +290,9 @@ def main():
     if form_csv:
         try:
             votos = max(1, int(votos_cfg or 2))
-            aprovados = ler_formulario(form_csv, votos)
-            produtos.update(aprovados)
-            n_form = len(aprovados)
+            novos, trocados = aplicar_formulario(produtos, ler_formulario(form_csv), votos)
+            n_form = novos + trocados
+            print(f"Formulário: {novos} nomes novos, {trocados} nomes trocados", flush=True)
         except Exception as erro:
             print(f"Não consegui ler o formulário: {erro}", flush=True)
 
