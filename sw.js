@@ -3,7 +3,7 @@
      nova na hora) e só usa a cópia guardada quando está sem internet.
    - Ícones, manifesto e leitor de código: usa a cópia guardada e atualiza por trás.
    Ao mudar algum arquivo do app, troque a versão abaixo. */
-const CACHE = 'lista-compras-v9';
+const CACHE = 'lista-compras-v10';
 const ZX = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 const BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

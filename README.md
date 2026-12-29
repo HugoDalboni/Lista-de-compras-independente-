@@ -43,6 +43,7 @@ https://github.com/HugoDalboni/Lista-de-compras-independente-/releases/latest/do
 - Câmera para ler código de barras e "Foto do código" funcionam dentro do app (o Android pede a permissão na primeira vez).
 - A lista e os preços ficam no próprio app e continuam guardados nas atualizações. Eles não passam do navegador para o app sozinhos: use "Copiar dados" e "Colar dados".
 - Modo dono no app: 5 toques seguidos na linha "Versão do app" no fim da página.
+- Com a senha de dono salva, aparece ao lado de "Item" de onde veio o nome (salvo no aparelho, base: Open Food Facts / formulário / seus nomes / assinado por você, Open Food Facts direto, não achado, digitado). Quem não é dono não vê nada. A origem fica em `base/origem/NN.json`.
 - Versão nova do APK (só quando `android/` muda): aumente `android/versao.txt`, escreva `novidades/vX.Y.Z.md` (uma linha por novidade, começando com `-`) e envie para a main. O Actions "Publicar versão do app" assina com a chave oficial e publica em Releases; o app avisa quem usa.
 - Precisa do segredo `LISTA_SENHA` (16 caracteres ou mais). A chave oficial fica trancada no ramo `chave-oficial`. Não apague esse ramo nem troque a senha.
 - APK de teste (chave pública de teste) sai em Actions > "Gerar APK de teste"; ele não instala por cima do publicado.

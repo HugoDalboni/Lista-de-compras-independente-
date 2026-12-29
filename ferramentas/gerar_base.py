@@ -268,8 +268,20 @@ def aplicar_formulario(produtos: dict, envios: dict, votos_minimos: int) -> tupl
     return novos, trocados
 
 
-def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0, formulario: int = 0):
+def gravar(produtos: dict, fontes_usadas: list, correcoes: int, contribuicoes: int = 0, formulario: int = 0,
+           origem: dict = None):
     os.makedirs(PASTA_BASE, exist_ok=True)
+    # De onde veio cada nome (só o app no modo dono lê): f = formulário, c = contribuicoes/,
+    # d = assinado pelo dono, s = serviço. Código que não aparece aqui veio da Open Food Facts e irmãos.
+    pasta_origem = os.path.join(PASTA_BASE, "origem")
+    os.makedirs(pasta_origem, exist_ok=True)
+    origens = {f"{i:02d}": {} for i in range(100)}
+    for codigo, letra in (origem or {}).items():
+        if codigo in produtos:
+            origens[codigo[-2:]][codigo] = letra
+    for nome, conteudo in origens.items():
+        with open(os.path.join(pasta_origem, nome + ".json"), "w", encoding="utf-8") as f:
+            json.dump(conteudo, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     partes = {f"{i:02d}": {} for i in range(100)}
     for codigo in sorted(produtos):
         partes[codigo[-2:]][codigo] = produtos[codigo]
@@ -310,6 +322,7 @@ def main():
 
     n_form = 0
     dono = {}
+    origem = {}
     form_csv = os.environ.get("FORMULARIO_CSV", "").strip()
     votos_cfg = os.environ.get("VOTOS_FORMULARIO", "")
     cfg_path = os.path.join(RAIZ, "ferramentas", "formulario.json")
@@ -328,7 +341,9 @@ def main():
         try:
             votos = max(1, int(votos_cfg or 2))
             envios, dono = ler_formulario(form_csv, os.environ.get("CHAVE_DONO", "").strip())
+            antes = dict(produtos)
             novos, trocados = aplicar_formulario(produtos, envios, votos)
+            origem.update({c: "f" for c, n in produtos.items() if antes.get(c) != n})
             n_form = novos + trocados
             print(f"Formulário: {novos} nomes novos, {trocados} nomes trocados", flush=True)
         except Exception as erro:
@@ -336,12 +351,14 @@ def main():
 
     contrib = ler_contribuicoes()
     produtos.update(contrib)
+    origem.update({c: "c" for c in contrib})
     print(f"Contribuições da pasta contribuicoes/: {len(contrib)}", flush=True)
 
     # Nomes do Hugo mandados pelo app com a senha de dono: valem sobre tudo,
     # inclusive contribuicoes/, porque são as correções mais recentes dele.
     if form_csv and dono:
         produtos.update(dono)
+        origem.update({c: "d" for c in dono})
         print(f"Nomes do dono pelo formulário: {len(dono)}", flush=True)
 
     n_correcoes = 0
@@ -350,12 +367,13 @@ def main():
         try:
             correcoes = buscar_correcoes(servico)
             produtos.update(correcoes)
+            origem.update({c: "s" for c in correcoes})
             n_correcoes = len(correcoes)
             print(f"Correções do serviço: {n_correcoes}", flush=True)
         except Exception as erro:
             print(f"Não consegui ler as correções do serviço: {erro}", flush=True)
 
-    gravar(produtos, usadas, n_correcoes, len(contrib), n_form)
+    gravar(produtos, usadas, n_correcoes, len(contrib), n_form, origem)
     print(f"Base gravada: {len(produtos):,} produtos em {PASTA_BASE}", flush=True)
 
 

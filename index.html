@@ -70,6 +70,7 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:1px;border-
 .lrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .lrow .xs{display:inline-flex;align-items:center;color:var(--ink);font-size:14px;border-radius:8px}
 #nbox button{margin-left:6px}
+.orig{font-weight:400;font-size:12px;color:var(--mute);margin-left:6px}
 .up{color:var(--red);font-weight:600}
 .down{color:var(--ok);font-weight:600}
 .prev{grid-column:1/-1;font-size:14px;color:var(--mute);min-height:20px}
@@ -159,7 +160,7 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
      <option value="6">Valor nos 6 dígitos finais</option>
     </select></div>
   </div>
-  <div class="f full"><label for="nome">Item</label><input id="nome" name="nome" placeholder="Ex.: Arroz 5 kg" enterkeyhint="next"></div>
+  <div class="f full"><label for="nome">Item <span id="norig" class="orig" hidden></span></label><input id="nome" name="nome" placeholder="Ex.: Arroz 5 kg" enterkeyhint="next"></div>
   <div class="last" id="nbox" role="status"></div>
 
   <div class="f un"><label for="qtd" id="lqtd">Quantidade</label><input id="qtd" name="qtd" inputmode="decimal" value="1" enterkeyhint="next"></div>
@@ -204,7 +205,7 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
   <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="sec" id="dgera" type="button">Gerar senha nova</button><button class="sec" id="dcopia" type="button">Copiar senha</button></div>
   <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="pri" id="dsalva" type="button">Salvar neste celular</button><button class="sec" id="dapaga" type="button">Tirar deste celular</button></div>
  </details>
- <p class="note" id="versao">Versão do app: 2026-12-29.5<span id="vapk"></span></p>
+ <p class="note" id="versao">Versão do app: 2026-12-29.6<span id="vapk"></span></p>
  <p class="note" id="apkbox" hidden><button class="sec" id="apkbusca" type="button">Procurar versão nova do app</button> <span id="apkmsg" role="status"></span></p>
  <p class="note">Nomes de produtos vindos da <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base aberta e colaborativa (licença ODbL), e de correções de quem usa a lista. Se um produto não aparecer, você pode cadastrá-lo lá e ajudar todo mundo.</p>
 </main>
@@ -411,7 +412,7 @@ function balBox(){
  b.hidden=false;
 }
 function resetForm(){
- nctl?.abort();nctl=null;$('nbox').innerHTML='';
+ nctl?.abort();nctl=null;$('nbox').innerHTML='';origAtual='';$('norig').hidden=true;
  editing=null;fcode=null;fbal=false;$('frm').reset();$('qtd').value='1';
  $('lqtd').textContent='Quantidade';
  $('ftitle').textContent='Adicionar item';$('ok').textContent='Adicionar';$('cancel').hidden=true;$('prev').textContent='';
@@ -460,7 +461,7 @@ $('frm').addEventListener('submit',e=>{
 });
 $('cancel').addEventListener('click',()=>{resetForm()});
 ['qtd','preco','pkg','peso','val'].forEach(id=>$(id).addEventListener('input',info));
-$('nome').addEventListener('input',()=>{if(!fcode)info()});
+$('nome').addEventListener('input',()=>{if(!fcode)info();origVer()});
 document.querySelectorAll('input[name=tipo],input[name=modo]').forEach(r=>r.addEventListener('change',syncTipo));
 $('bfmt').addEventListener('change',()=>{
  try{localStorage.setItem(FKEY,$('bfmt').value)}catch(e){}
@@ -570,6 +571,7 @@ function gotCode(raw){
   fbal=true;setTipo('kg');setModo('pesar');
   const m=mem[memKey(c)];
   $('nome').value=m?.nome||'';
+  origem(m?.nome?'salvo no aparelho':'');
   $('val').value=money(balValue(c,$('bfmt').value));
   $('ftitle').textContent='Item da balança';
   codeBox();balBox();info();
@@ -581,6 +583,7 @@ function gotCode(raw){
  setTipo('un');
  const m=mem[c];
  $('nome').value=m?.nome||'';
+ origem(m?.nome?'salvo no aparelho':'');
  $('lqtd').textContent='Quantos?';
  $('ftitle').textContent=m?.nome?'Produto reconhecido':'Produto novo';
  codeBox();info();status('');
@@ -592,6 +595,21 @@ function gotCode(raw){
 let nctl=null,lastFound=null;const partes={};
 const corrige=()=>PARTILHA?' Se estiver errado, corrija o campo antes de adicionar: a correção ajuda todo mundo.':' Se estiver errado, corrija o campo antes de adicionar.';
 function nmsg(h){$('nbox').innerHTML=h}
+/* Origem do nome: só aparece com a senha de dono salva no aparelho (para o Hugo testar). */
+const ORIG={o:'base: Open Food Facts',f:'base: formulário',c:'base: seus nomes',d:'base: assinado por você',s:'base: serviço'};
+let origAtual='';
+function origem(t){origAtual=t||'';origVer()}
+function origVer(){
+ const el=$('norig');if(!el)return;
+ let t=origAtual;
+ if(t&&lastFound&&lastFound.code===fcode&&$('nome').value.trim()&&$('nome').value.trim()!==lastFound.nome)t='digitado (era '+t+')';
+ el.textContent=t?'· '+t:'';el.hidden=!(t&&chaveDono());
+}
+async function origemBase(k,signal){
+ if(!chaveDono())return 'o';
+ try{const j=await getJ('base/origem/'+k.slice(-2)+'.json?t='+Date.now(),signal,{cache:'reload'});return (j&&typeof j[k]==='string'&&ORIG[j[k]])?j[k]:'o'}
+ catch(e){if(signal.aborted)throw e;return ''}
+}
 const retryBtn='<button class="xs" type="button" data-n="retry">Buscar de novo</button>';
 const offLink=c=>`<a href="https://world.openfoodfacts.org/product/${esc(c)}" target="_blank" rel="noopener">cadastrar na Open Food Facts</a>`;
 function montaNome(p){
@@ -626,7 +644,7 @@ async function viaBase(code,signal){
  if(typeof partes[p].dados[k]!=='string'&&!partes[p].fresco)await pega(true);
  const v=partes[p]?.dados?.[k];
  const nome=typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,80):'';
- return nome?{nome,fonte:'base da lista (Open Food Facts)',link:`https://world.openfoodfacts.org/product/${k}`}:null;
+ return nome?{nome,fonte:'base da lista (Open Food Facts)',link:`https://world.openfoodfacts.org/product/${k}`,base:k}:null;
 }
 async function viaOFF(code,signal){
  let erro=null;
@@ -644,7 +662,7 @@ async function lookup(code){
  nctl?.abort();const ctl=nctl=new AbortController();
  lastFound=null;
  if(navigator.onLine===false){nmsg('Sem internet agora. Escreva o nome: a lista lembra nas próximas leituras.');return}
- nmsg('Procurando o nome do produto…');
+ nmsg('Procurando o nome do produto…');origem('');
  try{
   let r=null,respondeu=false;
   if(API){try{r=await viaServico(code,ctl.signal);respondeu=true}catch(e){if(ctl.signal.aborted)throw e}}
@@ -654,8 +672,10 @@ async function lookup(code){
   if(r){
    lastFound={code,nome:r.nome};
    if(!$('nome').value.trim()){$('nome').value=r.nome;info()}
+   if(r.base){const l=await origemBase(r.base,ctl.signal);if(ctl.signal.aborted||fcode!==code)return;origem(l?ORIG[l]:'base')}
+   else origem(API&&!r.link?'seu serviço':'Open Food Facts (direto)');
    nmsg('Nome encontrado em '+(r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.fonte)}</a>`:esc(r.fonte))+'. Confira.'+esc(corrige()));
-  }else nmsg('Esse código ainda não está na base. Escreva o nome: a lista lembra nas próximas leituras. Se quiser, '+offLink(code)+'.');
+  }else{origem('não achado');nmsg('Esse código ainda não está na base. Escreva o nome: a lista lembra nas próximas leituras. Se quiser, '+offLink(code)+'.')}
  }catch(e){
   if(nctl!==ctl||ctl.signal.aborted||fcode!==code)return;
   nmsg((e?.status===429?'Muitas buscas seguidas. Espere um minuto.':'Não consegui buscar o nome agora.')+' '+retryBtn);
