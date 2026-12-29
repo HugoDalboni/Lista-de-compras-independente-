@@ -26,7 +26,7 @@ Todo dia o GitHub Actions lê essa planilha. Um nome entra na base quando 2 envi
 
 Configuração:
 1. No `index.html`, preencha `FORM_URL` (termina em `/formResponse`), `FORM_CODIGO` e `FORM_NOME` (`entry.NÚMERO` de cada pergunta).
-2. Em Settings > Secrets and variables > Actions > Variables, crie `FORMULARIO_CSV` com o link CSV da planilha publicada. Opcional: `VOTOS_FORMULARIO` (padrão 2).
+2. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}`. (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
 
 ## Serviço de nomes em Python (opcional, não usado)
 

@@ -8,8 +8,8 @@ O que faz:
   2. Fica só com produtos vendidos no Brasil (país "en:brazil") ou com código
      brasileiro (começa com 789 ou 790).
   3. Monta um nome curto: nome do produto + marca + tamanho.
-  4. Se a variável FORMULARIO_CSV estiver definida, lê as respostas do
-     Formulário Google (planilha publicada como CSV). Um nome só entra quando
+  4. Se houver ferramentas/formulario.json (ou a variável FORMULARIO_CSV), lê as
+     respostas do Formulário Google (planilha publicada como CSV). Um nome só entra quando
      VOTOS_FORMULARIO envios (padrão 2) mandam o mesmo nome para o mesmo código.
      Nomes com link, e-mail ou marcação são ignorados.
   5. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
@@ -250,9 +250,22 @@ def main():
 
     n_form = 0
     form_csv = os.environ.get("FORMULARIO_CSV", "").strip()
+    votos_cfg = os.environ.get("VOTOS_FORMULARIO", "")
+    cfg_path = os.path.join(RAIZ, "ferramentas", "formulario.json")
+    if not form_csv and os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, encoding="utf-8") as f:
+                cfg = json.load(f)
+            form_csv = str(cfg.get("csv") or "").strip()
+            votos_cfg = votos_cfg or str(cfg.get("votos") or "")
+        except Exception as erro:
+            print(f"Ignorei ferramentas/formulario.json: {erro}", flush=True)
+    if form_csv and not form_csv.startswith("https://docs.google.com/"):
+        print("O link do formulário não é do Google Planilhas; ignorei.", flush=True)
+        form_csv = ""
     if form_csv:
         try:
-            votos = max(1, int(os.environ.get("VOTOS_FORMULARIO", "2") or 2))
+            votos = max(1, int(votos_cfg or 2))
             aprovados = ler_formulario(form_csv, votos)
             produtos.update(aprovados)
             n_form = len(aprovados)
