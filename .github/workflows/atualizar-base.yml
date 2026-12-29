@@ -42,6 +42,8 @@ jobs:
           SERVICO_URL: ${{ vars.SERVICO_URL }}
           # Planilha de respostas do Formulário Google publicada como CSV.
           FORMULARIO_CSV: ${{ vars.FORMULARIO_CSV }}
+          # Senha de dono (Settings > Secrets and variables > Actions > Secrets).
+          CHAVE_DONO: ${{ secrets.CHAVE_DONO }}
         run: python ferramentas/gerar_base.py
 
       - name: Salvar a base se mudou

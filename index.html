@@ -194,7 +194,16 @@ textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:90px;padding
   <div class="acts"><button class="pri" id="mvin" type="button">Colar dados</button></div>
   <p id="mvmsg" role="status"></p>
  </details>
- <p class="note">Versão do app: 2026-12-29.2</p>
+ <details class="mv" id="dono" hidden>
+  <summary>Modo dono</summary>
+  <p class="note" style="margin-top:0">Com a senha de dono neste celular, os nomes que você digitar ou corrigir valem mais que os de qualquer outra pessoa. A senha não é enviada: o app manda só uma assinatura feita com ela.</p>
+  <p class="note" id="donost" role="status"></p>
+  <label for="dtxt">Senha de dono</label>
+  <input id="dtxt" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Toque em Gerar ou cole a sua senha">
+  <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="sec" id="dgera" type="button">Gerar senha nova</button><button class="sec" id="dcopia" type="button">Copiar senha</button></div>
+  <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="pri" id="dsalva" type="button">Salvar neste celular</button><button class="sec" id="dapaga" type="button">Tirar deste celular</button></div>
+ </details>
+ <p class="note">Versão do app: 2026-12-29.3</p>
  <p class="note">Nomes de produtos vindos da <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base aberta e colaborativa (licença ODbL), e de correções de quem usa a lista. Se um produto não aparecer, você pode cadastrá-lo lá e ajudar todo mundo.</p>
 </main>
 <div id="cam" hidden>
@@ -219,6 +228,7 @@ const API='';
 const FORM_URL='https://docs.google.com/forms/d/e/1FAIpQLSenzGyZ1vqXz_jfgQy12dD_9FYm2YFZWYAiNRaWT7Ca7ZO0oA/formResponse';
 const FORM_CODIGO='entry.641372337';
 const FORM_NOME='entry.735750176';
+const FORM_ASSINATURA=''; // pergunta "Assinatura" do formulário (modo dono)
 const COMPARTILHAR=true;
 const TEM_FORM=!!(FORM_URL&&FORM_CODIGO&&FORM_NOME);
 const PARTILHA=COMPARTILHAR&&!!(API||TEM_FORM);
@@ -641,7 +651,19 @@ async function lookup(code){
   nmsg((e?.status===429?'Muitas buscas seguidas. Espere um minuto.':'Não consegui buscar o nome agora.')+' '+retryBtn);
  }
 }
-const PKEY='lista-compras-partilhados-v1';
+const PKEY='lista-compras-partilhados-v1',DKEY='lista-compras-chave-dono';
+function chaveDono(){try{return localStorage.getItem(DKEY)||''}catch(e){return ''}}
+const codAssin=c=>c.length===12?'0'+c:(c.length===14&&c[0]==='0'?c.slice(1):c);
+async function assinar(code,nome){
+ const k=chaveDono();
+ if(!k||!FORM_ASSINATURA||!window.crypto?.subtle)return '';
+ try{
+  const enc=new TextEncoder();
+  const key=await crypto.subtle.importKey('raw',enc.encode(k),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sig=await crypto.subtle.sign('HMAC',key,enc.encode(codAssin(code)+'|'+nome));
+  return [...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,'0')).join('');
+ }catch(e){return ''}
+}
 function compartilhar(code,nome,editado){
  if(!PARTILHA||!code||isBal(code)||!gtinOk(code))return;
  nome=String(nome||'').replace(/\s+/g,' ').trim().slice(0,80);
@@ -656,10 +678,11 @@ function compartilhar(code,nome,editado){
  if(navigator.onLine===false)return;
  if(API){try{fetch(API+'/nome/'+code,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome}),keepalive:true}).catch(()=>{})}catch(e){}}
  if(TEM_FORM){
-  try{
+  assinar(code,nome).then(sig=>{
    const b=new URLSearchParams();b.set(FORM_CODIGO,code);b.set(FORM_NOME,nome);
-   fetch(FORM_URL,{method:'POST',mode:'no-cors',body:b,keepalive:true}).catch(()=>{});
-  }catch(e){}
+   if(sig)b.set(FORM_ASSINATURA,sig);
+   return fetch(FORM_URL,{method:'POST',mode:'no-cors',body:b,keepalive:true});
+  }).catch(()=>{});
  }
  enviados[code]=nome;try{localStorage.setItem(PKEY,JSON.stringify(enviados))}catch(e){}
 }
@@ -784,13 +807,37 @@ $('bdig').addEventListener('click',()=>{$('man').hidden=!$('man').hidden;if(!$('
 $('bcod').addEventListener('click',()=>{gotCode($('cod').value);if(!$('sst').classList.contains('err'))$('cod').value=''});
 $('cod').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('bcod').click()}});
 
+/* ---- modo dono (aparece com #dono no endereço ou quando já há senha) ---- */
+function donoMsg(){
+ const tem=!!chaveDono();
+ $('donost').textContent=tem?(FORM_ASSINATURA?'Senha de dono salva neste celular. Seus envios vão assinados.':'Senha salva neste celular. Falta ligar a pergunta Assinatura do formulário.'):'Nenhuma senha de dono neste celular.';
+}
+function donoVer(){if(location.hash==='#dono'||chaveDono()){$('dono').hidden=false;donoMsg()}}
+addEventListener('hashchange',donoVer);
+$('dgera').addEventListener('click',()=>{
+ const a=new Uint8Array(24);crypto.getRandomValues(a);
+ $('dtxt').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
+ $('donost').textContent='Senha nova gerada. Copie, guarde num lugar seguro e toque em Salvar neste celular.';
+});
+$('dcopia').addEventListener('click',()=>{
+ const v=$('dtxt').value.trim()||chaveDono();
+ if(!v){$('donost').textContent='Não há senha para copiar.';return}
+ navigator.clipboard?.writeText(v).then(()=>toast('Senha copiada'),()=>toast('Não deu para copiar. Selecione e copie.')) ?? toast('Não deu para copiar. Selecione e copie.');
+});
+$('dsalva').addEventListener('click',()=>{
+ const v=$('dtxt').value.trim();
+ if(v.length<16){$('donost').textContent='A senha precisa ter pelo menos 16 caracteres.';return}
+ try{localStorage.setItem(DKEY,v);$('dtxt').value='';donoMsg();toast('Senha de dono salva')}catch(e){$('donost').textContent='Não consegui salvar neste aparelho.'}
+});
+$('dapaga').addEventListener('click',()=>{try{localStorage.removeItem(DKEY)}catch(e){}donoMsg();toast('Senha tirada deste celular')});
+
 function start(d){
  const ls=loadJ(KEY);
  items=Array.isArray(ls)?ls:(Array.isArray(d?.items)?d.items:[]);
  items.forEach(i=>{if(!i.tipo)i.tipo='un'});
  const m=loadJ(MKEY);mem=m&&typeof m==='object'?m:{};
  try{const f=localStorage.getItem(FKEY);if(f==='5'||f==='6')$('bfmt').value=f}catch(e){}
- syncTipo();render();
+ syncTipo();render();donoVer();
 }
 start({});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -25,12 +25,14 @@ Quem usa a lista pode corrigir um nome errado antes de adicionar o item, ou depo
 Todo dia o GitHub Actions lê essa planilha e aplica estas regras:
 - **Produto sem nome na base:** entra o primeiro nome enviado.
 - **Produto que já tem nome:** só troca quando 2 envios mandam o mesmo nome. A comparação ignora maiúsculas, acentos e espaços extras, e a base usa a grafia mais caprichada.
-- **Nomes de `contribuicoes/`** valem mais que todos.
+- **Nomes de `contribuicoes/`** valem mais que os envios dos outros.
+- **Modo dono:** com a senha de dono salva no celular (abra o site com `#dono` no fim do endereço), o app assina cada envio. O GitHub confere a assinatura com o segredo `CHAVE_DONO` e esses nomes valem sobre todos, até sobre `contribuicoes/`. A senha nunca é enviada nem fica na planilha.
 - Nomes com link, e-mail ou marcação, e códigos inválidos (como o "TESTE"), são ignorados.
 
 Configuração:
 1. No `index.html`, preencha `FORM_URL` (termina em `/formResponse`), `FORM_CODIGO` e `FORM_NOME` (`entry.NÚMERO` de cada pergunta).
-2. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}` (`votos` vale só para trocar um nome que já existe). (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
+2. Para o modo dono: crie no formulário a pergunta **Assinatura** (resposta curta), ponha o `entry.NÚMERO` dela em `FORM_ASSINATURA` e salve a senha como segredo `CHAVE_DONO` em Settings > Secrets and variables > Actions.
+3. Em `ferramentas/formulario.json`, ponha o link CSV da planilha publicada: `{"csv": "https://docs.google.com/...output=csv", "votos": 2}` (`votos` vale só para trocar um nome que já existe). (Ou crie a variável `FORMULARIO_CSV` em Settings > Secrets and variables > Actions.)
 
 ## Serviço de nomes em Python (opcional, não usado)
 

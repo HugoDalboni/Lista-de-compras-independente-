@@ -12,7 +12,8 @@ O que faz:
      respostas do Formulário Google (planilha publicada como CSV). Código sem nome na
      base recebe o primeiro envio. Código que já tem nome só troca quando "votos"
      envios (padrão 2) mandam o mesmo nome, sem contar maiúsculas, acentos e espaços.
-     Nomes com link, e-mail ou marcação são ignorados.
+     Nomes com link, e-mail ou marcação são ignorados. Envios com assinatura válida
+     da senha de dono (segredo CHAVE_DONO do GitHub) valem sobre todos os outros.
   5. Junta os arquivos da pasta contribuicoes/ (produtos confirmados à mão,
      como os exportados pela versão do Claude). Eles substituem o nome da base.
   6. Se a variável SERVICO_URL estiver definida, busca as correções aprovadas
@@ -31,6 +32,8 @@ e precisa manter o crédito à Open Food Facts.
 import argparse
 import csv
 import gzip
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -183,8 +186,31 @@ def melhor_grafia(variantes: list) -> str:
     return max(variantes, key=nota)  # max devolve a primeira em caso de empate
 
 
-def ler_formulario(url: str) -> dict:
-    """Respostas do formulário: {codigo: [(chave_normalizada, [grafias...]), ...]} na ordem do primeiro envio."""
+def codigo_da_planilha(bruto: str):
+    """A planilha pode tirar zeros à esquerda (guarda o código como número): tenta de volta."""
+    digitos = re.sub(r"\D", "", bruto or "")
+    codigo = normalizar_codigo(digitos)
+    if codigo or not digitos:
+        return codigo
+    for tamanho in (8, 13):
+        if len(digitos) < tamanho:
+            codigo = normalizar_codigo(digitos.zfill(tamanho))
+            if codigo:
+                return codigo
+    return None
+
+
+def assinatura_ok(chave: str, codigo: str, nome: str, assinatura: str) -> bool:
+    if not (chave and assinatura):
+        return False
+    esperado = hmac.new(chave.encode("utf-8"), f"{codigo}|{nome}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(esperado, assinatura.strip().lower())
+
+
+def ler_formulario(url: str, chave_dono: str = "") -> tuple:
+    """Respostas do formulário.
+    Devolve (envios, dono): envios = {codigo: {chave_normalizada: [grafias...]}} na ordem do primeiro
+    envio; dono = {codigo: nome} dos envios com assinatura válida da senha de dono (o mais novo vale)."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as resp:
         texto = resp.read().decode("utf-8-sig", errors="replace")
@@ -196,20 +222,30 @@ def ler_formulario(url: str) -> dict:
     col_nome = next((i for i, c in enumerate(cab) if c.startswith("nome") or c == "nome do produto"), None)
     if col_cod is None or col_nome is None:
         raise ValueError(f"colunas Código e Nome não encontradas no cabeçalho: {linhas[0]}")
-    envios = {}
+    col_ass = next((i for i, c in enumerate(cab) if c.startswith("assinatura")), None)
+    envios, dono = {}, {}
     validos = 0
     for linha in linhas[1:]:
         if len(linha) <= max(col_cod, col_nome):
             continue
-        codigo = normalizar_codigo(linha[col_cod])  # "TESTE" e códigos inválidos viram None
+        codigo = codigo_da_planilha(linha[col_cod])  # "TESTE" e códigos inválidos viram None
+        if not codigo or (len(codigo) == 13 and codigo.startswith("2")):
+            continue
+        if col_ass is not None and len(linha) > col_ass and chave_dono:
+            enviado = re.sub(r"\s+", " ", linha[col_nome]).strip()[:80]
+            if assinatura_ok(chave_dono, codigo, enviado, linha[col_ass]):
+                nome_dono = limpar(enviado)[:80]
+                if len(nome_dono) >= 2:
+                    dono[codigo] = nome_dono
+                    continue
         nome = limpar(linha[col_nome])[:80]
-        if not codigo or (len(codigo) == 13 and codigo.startswith("2")) or not nome_aceitavel(nome):
+        if not nome_aceitavel(nome):
             continue
         validos += 1
         grupos = envios.setdefault(codigo, {})
         grupos.setdefault(simplificar(nome), []).append(nome)
-    print(f"Formulário: {len(linhas) - 1} respostas, {validos} válidas, {len(envios)} códigos", flush=True)
-    return envios
+    print(f"Formulário: {len(linhas) - 1} respostas, {validos} válidas, {len(envios)} códigos, {len(dono)} do dono", flush=True)
+    return envios, dono
 
 
 def aplicar_formulario(produtos: dict, envios: dict, votos_minimos: int) -> tuple:
@@ -273,6 +309,7 @@ def main():
         sys.exit("A Open Food Facts não foi lida. A base antiga fica como está.")
 
     n_form = 0
+    dono = {}
     form_csv = os.environ.get("FORMULARIO_CSV", "").strip()
     votos_cfg = os.environ.get("VOTOS_FORMULARIO", "")
     cfg_path = os.path.join(RAIZ, "ferramentas", "formulario.json")
@@ -290,7 +327,8 @@ def main():
     if form_csv:
         try:
             votos = max(1, int(votos_cfg or 2))
-            novos, trocados = aplicar_formulario(produtos, ler_formulario(form_csv), votos)
+            envios, dono = ler_formulario(form_csv, os.environ.get("CHAVE_DONO", "").strip())
+            novos, trocados = aplicar_formulario(produtos, envios, votos)
             n_form = novos + trocados
             print(f"Formulário: {novos} nomes novos, {trocados} nomes trocados", flush=True)
         except Exception as erro:
@@ -299,6 +337,12 @@ def main():
     contrib = ler_contribuicoes()
     produtos.update(contrib)
     print(f"Contribuições da pasta contribuicoes/: {len(contrib)}", flush=True)
+
+    # Nomes do Hugo mandados pelo app com a senha de dono: valem sobre tudo,
+    # inclusive contribuicoes/, porque são as correções mais recentes dele.
+    if form_csv and dono:
+        produtos.update(dono)
+        print(f"Nomes do dono pelo formulário: {len(dono)}", flush=True)
 
     n_correcoes = 0
     servico = os.environ.get("SERVICO_URL", "").strip()
